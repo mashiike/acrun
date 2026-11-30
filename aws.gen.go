@@ -479,6 +479,57 @@ func convertFromSelfManagedLatticeResource(v types.SelfManagedLatticeResource) (
 	}
 }
 
+// convertToOperatingSystemConfiguration converts any value to types.OperatingSystemConfiguration
+func convertToOperatingSystemConfiguration(v any, strict bool) (types.OperatingSystemConfiguration, error) {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	var variants struct {
+		Linux *types.LinuxOperatingSystemConfiguration `json:"linux"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if strict {
+		dec.DisallowUnknownFields()
+	}
+	if err := dec.Decode(&variants); err != nil {
+		return nil, err
+	}
+	var found types.OperatingSystemConfiguration
+	n := 0
+	if variants.Linux != nil {
+		found = &types.OperatingSystemConfigurationMemberLinux{Value: *variants.Linux}
+		n++
+	}
+	switch n {
+	case 0:
+		return nil, fmt.Errorf("no valid variant found for OperatingSystemConfiguration")
+	case 1:
+		return found, nil
+	default:
+		return nil, fmt.Errorf("OperatingSystemConfiguration must have exactly one variant, got %d", n)
+	}
+}
+
+// convertFromOperatingSystemConfiguration converts types.OperatingSystemConfiguration to map[string]any
+func convertFromOperatingSystemConfiguration(v types.OperatingSystemConfiguration) (any, error) {
+	if v == nil {
+		return nil, nil
+	}
+	switch v := v.(type) {
+	case *types.OperatingSystemConfigurationMemberLinux:
+		bs, err := marshalJSON(v.Value)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"linux": json.RawMessage(bs),
+		}, nil
+	default:
+		return nil, fmt.Errorf("unknown OperatingSystemConfiguration type: %T", v)
+	}
+}
+
 // convertToFilesystemConfiguration converts any value to types.FilesystemConfiguration
 func convertToFilesystemConfiguration(v any, strict bool) (types.FilesystemConfiguration, error) {
 	data, err := json.Marshal(v)
@@ -488,6 +539,7 @@ func convertToFilesystemConfiguration(v any, strict bool) (types.FilesystemConfi
 	var variants struct {
 		CapacityProviderVolume *types.CapacityProviderVolumeConfiguration `json:"capacityProviderVolume"`
 		EfsAccessPoint         *types.EfsAccessPointConfiguration         `json:"efsAccessPoint"`
+		S3BucketMount          *types.S3BucketMountConfiguration          `json:"s3BucketMount"`
 		S3FilesAccessPoint     *types.S3FilesAccessPointConfiguration     `json:"s3FilesAccessPoint"`
 		SessionStorage         *types.SessionStorageConfiguration         `json:"sessionStorage"`
 	}
@@ -506,6 +558,10 @@ func convertToFilesystemConfiguration(v any, strict bool) (types.FilesystemConfi
 	}
 	if variants.EfsAccessPoint != nil {
 		found = &types.FilesystemConfigurationMemberEfsAccessPoint{Value: *variants.EfsAccessPoint}
+		n++
+	}
+	if variants.S3BucketMount != nil {
+		found = &types.FilesystemConfigurationMemberS3BucketMount{Value: *variants.S3BucketMount}
 		n++
 	}
 	if variants.S3FilesAccessPoint != nil {
@@ -547,6 +603,14 @@ func convertFromFilesystemConfiguration(v types.FilesystemConfiguration) (any, e
 		}
 		return map[string]any{
 			"efsAccessPoint": json.RawMessage(bs),
+		}, nil
+	case *types.FilesystemConfigurationMemberS3BucketMount:
+		bs, err := marshalJSON(v.Value)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"s3BucketMount": json.RawMessage(bs),
 		}, nil
 	case *types.FilesystemConfigurationMemberS3FilesAccessPoint:
 		bs, err := marshalJSON(v.Value)
@@ -1040,6 +1104,68 @@ func encodePrivateEndpointOverride(v types.PrivateEndpointOverride) (any, error)
 	return json.RawMessage(bs), nil
 }
 
+// decodeCapacityProviderConfiguration converts any value to types.CapacityProviderConfiguration, converting
+// the fields that contain unions separately because encoding/json cannot
+// decode interfaces.
+func decodeCapacityProviderConfiguration(v any, strict bool) (types.CapacityProviderConfiguration, error) {
+	var value types.CapacityProviderConfiguration
+	data, err := json.Marshal(v)
+	if err != nil {
+		return value, err
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return value, err
+	}
+	nested := map[string]any{}
+	for k, x := range raw {
+		if strings.EqualFold(k, "operatingSystemConfiguration") {
+			nested["operatingSystemConfiguration"] = x
+			delete(raw, k)
+			continue
+		}
+	}
+	rest, err := json.Marshal(raw)
+	if err != nil {
+		return value, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(rest))
+	if strict {
+		dec.DisallowUnknownFields()
+	}
+	if err := dec.Decode(&value); err != nil {
+		return value, err
+	}
+	if x := nested["operatingSystemConfiguration"]; x != nil {
+		c, err := convertToOperatingSystemConfiguration(x, strict)
+		if err != nil {
+			return value, fmt.Errorf("operatingSystemConfiguration: %w", err)
+		}
+		value.OperatingSystemConfiguration = c
+	}
+	return value, nil
+}
+
+// encodeCapacityProviderConfiguration converts types.CapacityProviderConfiguration to its JSON form
+func encodeCapacityProviderConfiguration(v types.CapacityProviderConfiguration) (any, error) {
+	bs, err := marshalJSON(v, func(opts *marshalJSONOptions) {
+		opts.hooks = append(opts.hooks, func(path, key string, value any) (string, any, error) {
+			if matchJSONKey(path, "$.operatingSystemConfiguration") {
+				c, err := convertFromOperatingSystemConfiguration(v.OperatingSystemConfiguration)
+				if err != nil {
+					return "", nil, fmt.Errorf("operatingSystemConfiguration: %w", err)
+				}
+				return key, c, nil
+			}
+			return key, value, nil
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return json.RawMessage(bs), nil
+}
+
 // decodeRuntimeHooksConfiguration converts any value to types.RuntimeHooksConfiguration, converting
 // the fields that contain unions separately because encoding/json cannot
 // decode interfaces.
@@ -1480,6 +1606,16 @@ func newAgentRuntimeFromResponse(out *bedrockagentcorecontrol.GetAgentRuntimeOut
 				}
 				return key, v, nil
 			}
+			if matchJSONKey(path, "$.capacityProviderConfiguration") {
+				if out.CapacityProviderConfiguration == nil {
+					return key, nil, nil
+				}
+				v, err := encodeCapacityProviderConfiguration(*out.CapacityProviderConfiguration)
+				if err != nil {
+					return "", nil, fmt.Errorf("capacityProviderConfiguration: %w", err)
+				}
+				return key, v, nil
+			}
 			if matchJSONKey(path, "$.filesystemConfigurations") {
 				v, err := convertFromFilesystemConfigurationList(out.FilesystemConfigurations)
 				if err != nil {
@@ -1547,6 +1683,17 @@ func newUpdateAgentRuntimeInput(out *bedrockagentcorecontrol.GetAgentRuntimeOutp
 					return "", nil, fmt.Errorf("authorizerConfiguration: %w", err)
 				}
 				input.AuthorizerConfiguration = v
+				return key, nil, nil
+			}
+			if matchJSONKey(path, "$.capacityProviderConfiguration") {
+				if value == nil {
+					return key, nil, nil
+				}
+				v, err := decodeCapacityProviderConfiguration(value, false)
+				if err != nil {
+					return "", nil, fmt.Errorf("capacityProviderConfiguration: %w", err)
+				}
+				input.CapacityProviderConfiguration = &v
 				return key, nil, nil
 			}
 			if matchJSONKey(path, "$.filesystemConfigurations") {
@@ -1621,6 +1768,17 @@ func unmarshalAgentRuntime(bs []byte, strict bool) (*AgentRuntime, error) {
 			def.AuthorizerConfiguration = v
 			return key, nil, nil
 		}
+		if matchJSONKey(path, "$.capacityProviderConfiguration") {
+			if value == nil {
+				return key, nil, nil
+			}
+			v, err := decodeCapacityProviderConfiguration(value, strict)
+			if err != nil {
+				return "", nil, fmt.Errorf("capacityProviderConfiguration: %w", err)
+			}
+			def.CapacityProviderConfiguration = &v
+			return key, nil, nil
+		}
 		if matchJSONKey(path, "$.filesystemConfigurations") {
 			v, err := convertToFilesystemConfigurationList(value, strict)
 			if err != nil {
@@ -1684,6 +1842,16 @@ func marshalAgentRuntime(v *AgentRuntime, indent string) ([]byte, error) {
 				v, err := convertFromAuthorizerConfiguration(v.AuthorizerConfiguration)
 				if err != nil {
 					return "", nil, fmt.Errorf("authorizerConfiguration: %w", err)
+				}
+				return key, v, nil
+			}
+			if matchJSONKey(path, "$.capacityProviderConfiguration") {
+				if v.CapacityProviderConfiguration == nil {
+					return key, nil, nil
+				}
+				v, err := encodeCapacityProviderConfiguration(*v.CapacityProviderConfiguration)
+				if err != nil {
+					return "", nil, fmt.Errorf("capacityProviderConfiguration: %w", err)
 				}
 				return key, v, nil
 			}

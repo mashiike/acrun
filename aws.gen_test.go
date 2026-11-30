@@ -328,6 +328,42 @@ func TestConvertSelfManagedLatticeResource_Generated(t *testing.T) {
 	}
 }
 
+func TestConvertOperatingSystemConfiguration_Generated(t *testing.T) {
+	cases := []struct {
+		Name      string
+		Input     any
+		Expected  types.OperatingSystemConfiguration
+		ShouldErr bool
+	}{
+		{
+			Name:      "linux",
+			Input:     map[string]any{"linux": map[string]any{"privilegeMode": "test_value"}},
+			Expected:  &types.OperatingSystemConfigurationMemberLinux{Value: types.LinuxOperatingSystemConfiguration{PrivilegeMode: types.PrivilegeMode("test_value")}},
+			ShouldErr: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			got, err := convertToOperatingSystemConfiguration(tc.Input, true)
+			if tc.ShouldErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.EqualValues(t, tc.Expected, got)
+
+			converted, err := convertFromOperatingSystemConfiguration(got)
+			require.NoError(t, err)
+
+			// Convert back again
+			roundTrip, err := convertToOperatingSystemConfiguration(converted, true)
+			require.NoError(t, err)
+			require.EqualValues(t, tc.Expected, roundTrip)
+		})
+	}
+}
+
 func TestConvertFilesystemConfiguration_Generated(t *testing.T) {
 	cases := []struct {
 		Name      string
@@ -345,6 +381,12 @@ func TestConvertFilesystemConfiguration_Generated(t *testing.T) {
 			Name:      "efsAccessPoint",
 			Input:     map[string]any{"efsAccessPoint": map[string]any{"accessPointArn": "test_value", "mountPath": "test_value"}},
 			Expected:  &types.FilesystemConfigurationMemberEfsAccessPoint{Value: types.EfsAccessPointConfiguration{AccessPointArn: aws.String("test_value"), MountPath: aws.String("test_value")}},
+			ShouldErr: false,
+		},
+		{
+			Name:      "s3BucketMount",
+			Input:     map[string]any{"s3BucketMount": map[string]any{"bucket": "test_value", "mountPath": "test_value", "prefix": "test_value", "s3BucketOwner": "test_value", "s3BucketRegion": "test_value"}},
+			Expected:  &types.FilesystemConfigurationMemberS3BucketMount{Value: types.S3BucketMountConfiguration{Bucket: aws.String("test_value"), MountPath: aws.String("test_value"), Prefix: aws.String("test_value"), S3BucketOwner: aws.String("test_value"), S3BucketRegion: aws.String("test_value")}},
 			ShouldErr: false,
 		},
 		{
@@ -560,6 +602,43 @@ func TestMarshalUnmarshalAgentRuntime_AuthorizerConfiguration_Generated(t *testi
 	}
 }
 
+func TestMarshalUnmarshalAgentRuntime_CapacityProviderConfiguration_Generated(t *testing.T) {
+	cases := []struct {
+		Name    string
+		Runtime *AgentRuntime
+	}{
+		{
+			Name: "with_capacityProviderConfiguration",
+			Runtime: &AgentRuntime{
+				AgentRuntimeName:              aws.String("test_runtime"),
+				RoleArn:                       aws.String("arn:aws:iam::123456789012:role/TestRole"),
+				CapacityProviderConfiguration: &types.CapacityProviderConfiguration{OperatingSystemConfiguration: &types.OperatingSystemConfigurationMemberLinux{Value: types.LinuxOperatingSystemConfiguration{PrivilegeMode: types.PrivilegeMode("test_value")}}},
+			},
+		},
+		{
+			Name: "without_capacityProviderConfiguration",
+			Runtime: &AgentRuntime{
+				AgentRuntimeName: aws.String("test_runtime"),
+				RoleArn:          aws.String("arn:aws:iam::123456789012:role/TestRole"),
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			// Test marshal
+			bs, err := marshalAgentRuntime(tc.Runtime, "  ")
+			require.NoError(t, err)
+			require.NotEmpty(t, bs)
+
+			// Test unmarshal
+			got, err := unmarshalAgentRuntime(bs, true)
+			require.NoError(t, err)
+			require.EqualValues(t, tc.Runtime.CapacityProviderConfiguration, got.CapacityProviderConfiguration)
+		})
+	}
+}
+
 func TestMarshalUnmarshalAgentRuntime_FilesystemConfigurations_Generated(t *testing.T) {
 	cases := []struct {
 		Name    string
@@ -579,6 +658,14 @@ func TestMarshalUnmarshalAgentRuntime_FilesystemConfigurations_Generated(t *test
 				AgentRuntimeName:         aws.String("test_runtime"),
 				RoleArn:                  aws.String("arn:aws:iam::123456789012:role/TestRole"),
 				FilesystemConfigurations: []types.FilesystemConfiguration{&types.FilesystemConfigurationMemberEfsAccessPoint{Value: types.EfsAccessPointConfiguration{AccessPointArn: aws.String("test_value"), MountPath: aws.String("test_value")}}, &types.FilesystemConfigurationMemberEfsAccessPoint{Value: types.EfsAccessPointConfiguration{AccessPointArn: aws.String("test_value"), MountPath: aws.String("test_value")}}},
+			},
+		},
+		{
+			Name: "with_s3BucketMount",
+			Runtime: &AgentRuntime{
+				AgentRuntimeName:         aws.String("test_runtime"),
+				RoleArn:                  aws.String("arn:aws:iam::123456789012:role/TestRole"),
+				FilesystemConfigurations: []types.FilesystemConfiguration{&types.FilesystemConfigurationMemberS3BucketMount{Value: types.S3BucketMountConfiguration{Bucket: aws.String("test_value"), MountPath: aws.String("test_value"), Prefix: aws.String("test_value"), S3BucketOwner: aws.String("test_value"), S3BucketRegion: aws.String("test_value")}}, &types.FilesystemConfigurationMemberS3BucketMount{Value: types.S3BucketMountConfiguration{Bucket: aws.String("test_value"), MountPath: aws.String("test_value"), Prefix: aws.String("test_value"), S3BucketOwner: aws.String("test_value"), S3BucketRegion: aws.String("test_value")}}},
 			},
 		},
 		{
