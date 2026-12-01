@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.9.4](https://github.com/mashiike/acrun/compare/v0.9.3...v0.9.4) - 2026-12-01
+
+- chore(deps): bump the aws-sdk-go-v2 group across 1 directory with 5 updates by @dependabot[bot] in https://github.com/mashiike/acrun/pull/170
+- chore: Regenerate union type code after SDK update by @github-actions[bot] in https://github.com/mashiike/acrun/pull/172
+- chore(deps): bump reviewdog/action-actionlint from 1.81.2 to 1.84.1 by @dependabot[bot] in https://github.com/mashiike/acrun/pull/167
+- chore(deps): bump peter-evans/create-pull-request from 8.1.1 to 8.1.3 by @dependabot[bot] in https://github.com/mashiike/acrun/pull/166
+- chore(deps): bump actions/setup-go from 7.0.0 to 7.1.0 by @dependabot[bot] in https://github.com/mashiike/acrun/pull/168
+- chore(deps): bump github.com/fujiwara/tfstate-lookup from 1.12.1 to 1.12.2 by @dependabot[bot] in https://github.com/mashiike/acrun/pull/161
+- chore(deps): bump github.com/alecthomas/kong from 1.16.1 to 1.17.0 by @dependabot[bot] in https://github.com/mashiike/acrun/pull/163
+- chore(deps): bump github.com/itchyny/gojq from 0.12.19 to 0.12.20 by @dependabot[bot] in https://github.com/mashiike/acrun/pull/162
+- chore(deps): bump the aws-sdk-go-v2 group with 6 updates by @dependabot[bot] in https://github.com/mashiike/acrun/pull/173
+- chore(deps): bump golang.org/x/tools from 0.52.0 to 0.53.0 by @dependabot[bot] in https://github.com/mashiike/acrun/pull/174
+
 ## [v0.9.3](https://github.com/mashiike/acrun/compare/v0.9.2...v0.9.3) - 2026-11-27
 
 - feat(codegen): generate converters for every reachable union type by @mashiike in https://github.com/mashiike/acrun/pull/155
