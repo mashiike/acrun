@@ -33,6 +33,9 @@ type DeployOption struct {
 // file, then points the endpoint named by opt.EndpointName at the resulting
 // version, creating that endpoint if it does not exist yet.
 //
+// When the runtime already exists and the configuration file has a tags
+// field, the runtime's tags are made to match it; see updateAgentRuntimeTags.
+//
 // Deploying to the DEFAULT endpoint is rejected. Old versions are pruned
 // afterwards as described on DeployOption; the prune is skipped when the
 // runtime was just created. Pruning is best-effort: failures there are logged
@@ -64,6 +67,11 @@ func (app *App) Deploy(ctx context.Context, opt *DeployOption) error {
 		}
 		created = true
 	} else {
+		// Tags belong to the runtime, not to a version. Update them first so
+		// that a failure here stops the deploy before a new version is made.
+		if err := app.updateAgentRuntimeTags(ctx, agentRuntime, opt); err != nil {
+			return fmt.Errorf("updateAgentRuntimeTags: %w", err)
+		}
 		version, err = app.updateRuntimeAgent(ctx, agentRuntime, opt)
 		if err != nil {
 			return fmt.Errorf("updateRuntimeAgent: %w", err)

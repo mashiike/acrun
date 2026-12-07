@@ -56,6 +56,18 @@ func (app *App) Diff(ctx context.Context, opt *DiffOption) error {
 		if err != nil {
 			return fmt.Errorf("newAgentRuntimeFromResponse: %w", err)
 		}
+		if local.Tags != nil {
+			// GetAgentRuntime does not return tags, so fetch them only when the
+			// local file manages tags; deploy leaves tags untouched otherwise.
+			arn, err := app.GetAgentRuntimeARNByName(ctx, *local.AgentRuntimeName)
+			if err != nil {
+				return fmt.Errorf("get agent runtime ARN by name: %w", err)
+			}
+			remote.Tags, err = app.listAgentRuntimeTags(ctx, arn)
+			if err != nil {
+				return fmt.Errorf("list agent runtime tags: %w", err)
+			}
+		}
 	}
 
 	opts := []jsondiff.Option{}
