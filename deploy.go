@@ -315,7 +315,7 @@ func (app *App) createOrUpdateAgentRuntimeEndpoint(ctx context.Context, id strin
 		var nfe *types.ResourceNotFoundException
 		var ade *types.AccessDeniedException
 		if !errors.As(err, &nfe) && !errors.As(err, &ade) {
-			return fmt.Errorf("get agent runtime endpoint: %w", ErrAgentRuntimeNotFound)
+			return fmt.Errorf("GetAgentRuntimeEndpoint: %w", err)
 		}
 		slog.InfoContext(ctx, "creating agent runtime endpoint", "name", endpointName, "version", version)
 		if opt.DryRun {
