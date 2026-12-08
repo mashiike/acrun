@@ -47,7 +47,7 @@ func (app *App) Rollback(ctx context.Context, opt *RollbackOption) error {
 		return fmt.Errorf("GetAgentRuntimeEndpoint: %w", err)
 	}
 
-	currentVersionStr := aws.ToString(currentEndpoint.TargetVersion)
+	currentVersionStr := aws.ToString(coalesce(currentEndpoint.TargetVersion, currentEndpoint.LiveVersion))
 
 	// Determine target version
 	var targetVersion string
