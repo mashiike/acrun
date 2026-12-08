@@ -229,12 +229,19 @@ func (app *App) inUseVersions(ctx context.Context, id string) (map[string]struct
 
 func (app *App) createRuntimeAgent(ctx context.Context, agentRuntime *AgentRuntime, opt *DeployOption) (string, string, error) {
 	slog.InfoContext(ctx, "creating agent runtime", "name", aws.ToString(agentRuntime.AgentRuntimeName))
-	app.DumpIfVerbose(ctx, "CreateAgentRuntimeInput", agentRuntime)
+	if agentRuntime.MetadataConfiguration != nil {
+		slog.WarnContext(ctx, "metadataConfiguration is not sent on create",
+			"name", aws.ToString(agentRuntime.AgentRuntimeName),
+			"reason", "CreateAgentRuntime does not accept it; the next deploy that updates the agent runtime sends it",
+		)
+	}
+	input := &agentRuntime.CreateAgentRuntimeInput
+	app.DumpIfVerbose(ctx, "CreateAgentRuntimeInput", input)
 	if opt.DryRun {
 		slog.DebugContext(ctx, "dry run: create agent runtime skipped")
 		return "(known after deploy)", "(known after deploy)", nil
 	}
-	resp, err := app.ctrlClient.CreateAgentRuntime(ctx, agentRuntime)
+	resp, err := app.ctrlClient.CreateAgentRuntime(ctx, input)
 	if err != nil {
 		return "", "", fmt.Errorf("CreateAgentRuntime: %w", err)
 	}

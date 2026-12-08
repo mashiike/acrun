@@ -1,7 +1,9 @@
 package acrun
 
 import (
+	"encoding/json"
 	"os"
+	"reflect"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -21,7 +23,7 @@ func TestUnmarshalAgentRuntime(t *testing.T) {
 		{
 			Name: "valid",
 			File: "testdata/agent_runtime.json",
-			Expected: &AgentRuntime{
+			Expected: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName: aws.String("hosted_agent_dummy"),
 				RoleArn:          aws.String("arn:aws:iam::123456789012:role/service-role/DummyServiceRole"),
 				AgentRuntimeArtifact: &types.AgentRuntimeArtifactMemberContainerConfiguration{
@@ -49,12 +51,12 @@ func TestUnmarshalAgentRuntime(t *testing.T) {
 						},
 					},
 				},
-			},
+			}},
 		},
 		{
 			Name: "with_request_header_configuration",
 			File: "testdata/agent_runtime_with_request_header.json",
-			Expected: &AgentRuntime{
+			Expected: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName: aws.String("hosted_agent_with_header"),
 				RoleArn:          aws.String("arn:aws:iam::123456789012:role/service-role/DummyServiceRole"),
 				AgentRuntimeArtifact: &types.AgentRuntimeArtifactMemberContainerConfiguration{
@@ -78,7 +80,7 @@ func TestUnmarshalAgentRuntime(t *testing.T) {
 						"Authorization",
 					},
 				},
-			},
+			}},
 		},
 		{
 			Name:     "with_allowed_ports_and_filesystem_configurations",
@@ -163,7 +165,7 @@ func TestConvertRequestHeaderConfiguration(t *testing.T) {
 }
 
 func TestMarshalAgentRuntimeWithRequestHeaderConfiguration(t *testing.T) {
-	runtime := &AgentRuntime{
+	runtime := &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 		AgentRuntimeName: aws.String("test_runtime"),
 		RoleArn:          aws.String("arn:aws:iam::123456789012:role/TestRole"),
 		AgentRuntimeArtifact: &types.AgentRuntimeArtifactMemberContainerConfiguration{
@@ -177,7 +179,7 @@ func TestMarshalAgentRuntimeWithRequestHeaderConfiguration(t *testing.T) {
 				"Authorization",
 			},
 		},
-	}
+	}}
 
 	// Marshal
 	bs, err := marshalAgentRuntime(runtime, "  ")
@@ -190,7 +192,7 @@ func TestMarshalAgentRuntimeWithRequestHeaderConfiguration(t *testing.T) {
 }
 
 func agentRuntimeWithAllowedPorts() *AgentRuntime {
-	return &AgentRuntime{
+	return &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 		AgentRuntimeName: aws.String("hosted_agent_with_ports"),
 		RoleArn:          aws.String("arn:aws:iam::123456789012:role/service-role/DummyServiceRole"),
 		AgentRuntimeArtifact: &types.AgentRuntimeArtifactMemberContainerConfiguration{
@@ -221,7 +223,7 @@ func agentRuntimeWithAllowedPorts() *AgentRuntime {
 				},
 			},
 		},
-	}
+	}}
 }
 
 func TestAgentRuntimeFromResponseWithSliceUnions(t *testing.T) {
@@ -316,7 +318,7 @@ func TestConvertFromSliceUnionRejectsNilElement(t *testing.T) {
 }
 
 func agentRuntimeWithNestedUnions() *AgentRuntime {
-	return &AgentRuntime{
+	return &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 		AgentRuntimeName: aws.String("hosted_agent_with_nested_unions"),
 		RoleArn:          aws.String("arn:aws:iam::123456789012:role/service-role/DummyServiceRole"),
 		AgentRuntimeArtifact: &types.AgentRuntimeArtifactMemberCodeConfiguration{
@@ -366,7 +368,7 @@ func agentRuntimeWithNestedUnions() *AgentRuntime {
 				},
 			},
 		},
-	}
+	}}
 }
 
 func TestNestedUnions(t *testing.T) {
@@ -554,4 +556,62 @@ func TestNestedUnionEdgeCases(t *testing.T) {
 		_, err := unmarshalAgentRuntime([]byte(src), true)
 		require.ErrorContains(t, err, "agentRuntimeArtifact: AgentRuntimeArtifact must have exactly one variant, got 2")
 	})
+}
+
+func TestCreateAgentRuntimeInputHasNoMetadataConfiguration(t *testing.T) {
+	t.Parallel()
+	_, found := reflect.TypeOf(bedrockagentcorecontrol.CreateAgentRuntimeInput{}).FieldByName("MetadataConfiguration")
+	require.False(t, found,
+		"CreateAgentRuntimeInput now has MetadataConfiguration. "+
+			"AgentRuntime.MetadataConfiguration shadows it, so CreateAgentRuntime never receives it. "+
+			"Remove AgentRuntime.MetadataConfiguration and its special handling in deploy.go, diff.go and init.go.")
+}
+
+func TestMetadataConfigurationFromDefinitionToUpdateInput(t *testing.T) {
+	t.Parallel()
+	out := &bedrockagentcorecontrol.GetAgentRuntimeOutput{
+		AgentRuntimeId: aws.String("test-runtime-id"),
+		MetadataConfiguration: &types.RuntimeMetadataConfiguration{
+			RequireMMDSV2: aws.Bool(true),
+		},
+	}
+	cases := []struct {
+		Name     string
+		File     string
+		Expected *types.RuntimeMetadataConfiguration
+	}{
+		{
+			Name:     "定義に書いた値が読み込まれ、Update の入力に入る",
+			File:     "testdata/agent_runtime_with_metadata_configuration.json",
+			Expected: &types.RuntimeMetadataConfiguration{RequireMMDSV2: aws.Bool(true)},
+		},
+		{
+			Name:     "定義に書かなければ、リモートに値があっても Update の入力に入らない",
+			File:     "testdata/agent_runtime.json",
+			Expected: nil,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			bs, err := os.ReadFile(c.File)
+			require.NoError(t, err)
+			def, err := unmarshalAgentRuntime(bs, true)
+			require.NoError(t, err)
+			require.Equal(t, c.Expected, def.MetadataConfiguration)
+
+			marshaled, err := marshalAgentRuntime(def, "")
+			require.NoError(t, err)
+			var m map[string]any
+			require.NoError(t, json.Unmarshal(marshaled, &m))
+			if c.Expected == nil {
+				require.NotContains(t, m, "metadataConfiguration")
+			} else {
+				require.Equal(t, map[string]any{"requireMMDSV2": true}, m["metadataConfiguration"])
+			}
+
+			input, err := newUpdateAgentRuntimeInput(out, def)
+			require.NoError(t, err)
+			require.Equal(t, c.Expected, input.MetadataConfiguration)
+		})
+	}
 }

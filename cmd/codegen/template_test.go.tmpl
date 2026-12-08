@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/bedrockagentcorecontrol"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockagentcorecontrol/types"
 	"github.com/stretchr/testify/require"
 )
@@ -54,28 +55,28 @@ func TestMarshalUnmarshalAgentRuntime_{{.FieldName}}_Generated(t *testing.T) {
 	}{
 {{if .IsStruct}}		{
 			Name: "with_{{.JSONKey}}",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName: aws.String("test_runtime"),
 				RoleArn:          aws.String("arn:aws:iam::123456789012:role/TestRole"),
 {{if .IsStructPtr}}				{{.FieldName}}: &{{.TestValue}},
 {{else}}				{{.FieldName}}: []types.{{.TypeName}}{ {{.TestValue}}, {{.TestValue}} },
-{{end}}			},
+{{end}}			}},
 		},
 		{
 			Name: "without_{{.JSONKey}}",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName: aws.String("test_runtime"),
 				RoleArn:          aws.String("arn:aws:iam::123456789012:role/TestRole"),
-			},
+			}},
 		},
 {{else}}{{$fieldName := .FieldName}}{{$typeName := .TypeName}}{{$isSlice := .IsUnionList}}{{range .Members}}		{
 			Name: "with_{{.JSONKey}}",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName: aws.String("test_runtime"),
 				RoleArn:          aws.String("arn:aws:iam::123456789012:role/TestRole"),
 {{if $isSlice}}				{{$fieldName}}: []types.{{$typeName}}{ {{.TestExpected}}, {{.TestExpected}} },
 {{else}}				{{$fieldName}}: {{.TestExpected}},
-{{end}}			},
+{{end}}			}},
 		},
 {{end}}{{end}}	}
 

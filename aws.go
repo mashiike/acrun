@@ -5,6 +5,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/service/bedrockagentcore"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockagentcorecontrol"
+	"github.com/aws/aws-sdk-go-v2/service/bedrockagentcorecontrol/types"
 	"github.com/aws/aws-sdk-go-v2/service/ecr"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 )
@@ -40,4 +41,14 @@ type STSClient interface {
 	GetCallerIdentity(ctx context.Context, params *sts.GetCallerIdentityInput, optFns ...func(*sts.Options)) (*sts.GetCallerIdentityOutput, error)
 }
 
-type AgentRuntime = bedrockagentcorecontrol.CreateAgentRuntimeInput
+// AgentRuntime is the agent runtime definition read from the definition file.
+//
+// It holds every field of CreateAgentRuntimeInput at the top level of the
+// definition. MetadataConfiguration is added because the Bedrock AgentCore
+// control API accepts it only in UpdateAgentRuntime: deploy sends it when it
+// updates an existing agent runtime, and does not send it when it creates one.
+// A nil MetadataConfiguration is not sent at all.
+type AgentRuntime struct {
+	bedrockagentcorecontrol.CreateAgentRuntimeInput
+	MetadataConfiguration *types.RuntimeMetadataConfiguration
+}

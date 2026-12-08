@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/bedrockagentcorecontrol"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockagentcorecontrol/types"
 	"github.com/stretchr/testify/require"
 )
@@ -503,19 +504,19 @@ func TestMarshalUnmarshalAgentRuntime_AgentRuntimeArtifact_Generated(t *testing.
 	}{
 		{
 			Name: "with_codeConfiguration",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName:     aws.String("test_runtime"),
 				RoleArn:              aws.String("arn:aws:iam::123456789012:role/TestRole"),
 				AgentRuntimeArtifact: &types.AgentRuntimeArtifactMemberCodeConfiguration{Value: types.CodeConfiguration{Code: &types.CodeMemberS3{Value: types.S3Location{Bucket: aws.String("test_value"), Prefix: aws.String("test_value"), VersionId: aws.String("test_value")}}, EntryPoint: []string{"test_value", "test_value"}, Runtime: types.AgentManagedRuntimeType("test_value")}},
-			},
+			}},
 		},
 		{
 			Name: "with_containerConfiguration",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName:     aws.String("test_runtime"),
 				RoleArn:              aws.String("arn:aws:iam::123456789012:role/TestRole"),
 				AgentRuntimeArtifact: &types.AgentRuntimeArtifactMemberContainerConfiguration{Value: types.ContainerConfiguration{ContainerUri: aws.String("test_value")}},
-			},
+			}},
 		},
 	}
 
@@ -541,19 +542,19 @@ func TestMarshalUnmarshalAgentRuntime_AllowedPorts_Generated(t *testing.T) {
 	}{
 		{
 			Name: "with_port",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName: aws.String("test_runtime"),
 				RoleArn:          aws.String("arn:aws:iam::123456789012:role/TestRole"),
 				AllowedPorts:     []types.AllowedPort{&types.AllowedPortMemberPort{Value: 123}, &types.AllowedPortMemberPort{Value: 123}},
-			},
+			}},
 		},
 		{
 			Name: "with_portRange",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName: aws.String("test_runtime"),
 				RoleArn:          aws.String("arn:aws:iam::123456789012:role/TestRole"),
 				AllowedPorts:     []types.AllowedPort{&types.AllowedPortMemberPortRange{Value: types.PortRange{From: aws.Int32(123), To: aws.Int32(123)}}, &types.AllowedPortMemberPortRange{Value: types.PortRange{From: aws.Int32(123), To: aws.Int32(123)}}},
-			},
+			}},
 		},
 	}
 
@@ -579,11 +580,11 @@ func TestMarshalUnmarshalAgentRuntime_AuthorizerConfiguration_Generated(t *testi
 	}{
 		{
 			Name: "with_customJWTAuthorizer",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName:        aws.String("test_runtime"),
 				RoleArn:                 aws.String("arn:aws:iam::123456789012:role/TestRole"),
 				AuthorizerConfiguration: &types.AuthorizerConfigurationMemberCustomJWTAuthorizer{Value: types.CustomJWTAuthorizerConfiguration{DiscoveryUrl: aws.String("test_value"), AdvertisedScopeMapping: nil, AllowedAudience: []string{"test_value", "test_value"}, AllowedClients: []string{"test_value", "test_value"}, AllowedScopes: []string{"test_value", "test_value"}, AllowedWorkloadConfiguration: &(types.AllowedWorkloadConfiguration{}), CertificateConfigurations: []types.CertificateConfiguration{&types.CertificateConfigurationMemberS3{Value: types.S3CertificateConfiguration{Uri: aws.String("test_value"), BucketOwnerAccountId: aws.String("test_value")}}, &types.CertificateConfigurationMemberS3{Value: types.S3CertificateConfiguration{Uri: aws.String("test_value"), BucketOwnerAccountId: aws.String("test_value")}}}, CustomClaims: []types.CustomClaimValidationType{types.CustomClaimValidationType{}, types.CustomClaimValidationType{}}, PrivateEndpoint: &types.PrivateEndpointMemberManagedVpcResource{Value: types.ManagedVpcResource{EndpointIpAddressType: types.EndpointIpAddressType("test_value"), SubnetIds: []string{"test_value", "test_value"}, VpcIdentifier: aws.String("test_value"), RoutingDomain: aws.String("test_value"), SecurityGroupIds: []string{"test_value", "test_value"}, Tags: nil}}, PrivateEndpointOverrides: []types.PrivateEndpointOverride{types.PrivateEndpointOverride{}, types.PrivateEndpointOverride{}}}},
-			},
+			}},
 		},
 	}
 
@@ -609,18 +610,18 @@ func TestMarshalUnmarshalAgentRuntime_CapacityProviderConfiguration_Generated(t 
 	}{
 		{
 			Name: "with_capacityProviderConfiguration",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName:              aws.String("test_runtime"),
 				RoleArn:                       aws.String("arn:aws:iam::123456789012:role/TestRole"),
 				CapacityProviderConfiguration: &types.CapacityProviderConfiguration{OperatingSystemConfiguration: &types.OperatingSystemConfigurationMemberLinux{Value: types.LinuxOperatingSystemConfiguration{PrivilegeMode: types.PrivilegeMode("test_value")}}},
-			},
+			}},
 		},
 		{
 			Name: "without_capacityProviderConfiguration",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName: aws.String("test_runtime"),
 				RoleArn:          aws.String("arn:aws:iam::123456789012:role/TestRole"),
-			},
+			}},
 		},
 	}
 
@@ -646,43 +647,43 @@ func TestMarshalUnmarshalAgentRuntime_FilesystemConfigurations_Generated(t *test
 	}{
 		{
 			Name: "with_capacityProviderVolume",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName:         aws.String("test_runtime"),
 				RoleArn:                  aws.String("arn:aws:iam::123456789012:role/TestRole"),
 				FilesystemConfigurations: []types.FilesystemConfiguration{&types.FilesystemConfigurationMemberCapacityProviderVolume{Value: types.CapacityProviderVolumeConfiguration{MountPath: aws.String("test_value"), VolumeName: aws.String("test_value")}}, &types.FilesystemConfigurationMemberCapacityProviderVolume{Value: types.CapacityProviderVolumeConfiguration{MountPath: aws.String("test_value"), VolumeName: aws.String("test_value")}}},
-			},
+			}},
 		},
 		{
 			Name: "with_efsAccessPoint",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName:         aws.String("test_runtime"),
 				RoleArn:                  aws.String("arn:aws:iam::123456789012:role/TestRole"),
 				FilesystemConfigurations: []types.FilesystemConfiguration{&types.FilesystemConfigurationMemberEfsAccessPoint{Value: types.EfsAccessPointConfiguration{AccessPointArn: aws.String("test_value"), MountPath: aws.String("test_value")}}, &types.FilesystemConfigurationMemberEfsAccessPoint{Value: types.EfsAccessPointConfiguration{AccessPointArn: aws.String("test_value"), MountPath: aws.String("test_value")}}},
-			},
+			}},
 		},
 		{
 			Name: "with_s3BucketMount",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName:         aws.String("test_runtime"),
 				RoleArn:                  aws.String("arn:aws:iam::123456789012:role/TestRole"),
 				FilesystemConfigurations: []types.FilesystemConfiguration{&types.FilesystemConfigurationMemberS3BucketMount{Value: types.S3BucketMountConfiguration{Bucket: aws.String("test_value"), MountPath: aws.String("test_value"), Prefix: aws.String("test_value"), S3BucketOwner: aws.String("test_value"), S3BucketRegion: aws.String("test_value")}}, &types.FilesystemConfigurationMemberS3BucketMount{Value: types.S3BucketMountConfiguration{Bucket: aws.String("test_value"), MountPath: aws.String("test_value"), Prefix: aws.String("test_value"), S3BucketOwner: aws.String("test_value"), S3BucketRegion: aws.String("test_value")}}},
-			},
+			}},
 		},
 		{
 			Name: "with_s3FilesAccessPoint",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName:         aws.String("test_runtime"),
 				RoleArn:                  aws.String("arn:aws:iam::123456789012:role/TestRole"),
 				FilesystemConfigurations: []types.FilesystemConfiguration{&types.FilesystemConfigurationMemberS3FilesAccessPoint{Value: types.S3FilesAccessPointConfiguration{AccessPointArn: aws.String("test_value"), MountPath: aws.String("test_value")}}, &types.FilesystemConfigurationMemberS3FilesAccessPoint{Value: types.S3FilesAccessPointConfiguration{AccessPointArn: aws.String("test_value"), MountPath: aws.String("test_value")}}},
-			},
+			}},
 		},
 		{
 			Name: "with_sessionStorage",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName:         aws.String("test_runtime"),
 				RoleArn:                  aws.String("arn:aws:iam::123456789012:role/TestRole"),
 				FilesystemConfigurations: []types.FilesystemConfiguration{&types.FilesystemConfigurationMemberSessionStorage{Value: types.SessionStorageConfiguration{MountPath: aws.String("test_value")}}, &types.FilesystemConfigurationMemberSessionStorage{Value: types.SessionStorageConfiguration{MountPath: aws.String("test_value")}}},
-			},
+			}},
 		},
 	}
 
@@ -708,18 +709,18 @@ func TestMarshalUnmarshalAgentRuntime_HooksConfiguration_Generated(t *testing.T)
 	}{
 		{
 			Name: "with_hooksConfiguration",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName:   aws.String("test_runtime"),
 				RoleArn:            aws.String("arn:aws:iam::123456789012:role/TestRole"),
 				HooksConfiguration: &types.RuntimeHooksConfiguration{Build: &types.BuildLifecycleHooks{Warmup: &types.LifecycleHook{Action: &types.LifecycleHookActionMemberHttpPost{Value: types.HttpPostLifecycleHookAction{Path: aws.String("test_value"), Port: aws.Int32(123)}}}}},
-			},
+			}},
 		},
 		{
 			Name: "without_hooksConfiguration",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName: aws.String("test_runtime"),
 				RoleArn:          aws.String("arn:aws:iam::123456789012:role/TestRole"),
-			},
+			}},
 		},
 	}
 
@@ -745,11 +746,11 @@ func TestMarshalUnmarshalAgentRuntime_RequestHeaderConfiguration_Generated(t *te
 	}{
 		{
 			Name: "with_allowList",
-			Runtime: &AgentRuntime{
+			Runtime: &AgentRuntime{CreateAgentRuntimeInput: bedrockagentcorecontrol.CreateAgentRuntimeInput{
 				AgentRuntimeName:           aws.String("test_runtime"),
 				RoleArn:                    aws.String("arn:aws:iam::123456789012:role/TestRole"),
 				RequestHeaderConfiguration: &types.RequestHeaderConfigurationMemberRequestHeaderAllowlist{Value: []string{"test_value", "test_value"}},
-			},
+			}},
 		},
 	}
 

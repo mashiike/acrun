@@ -1,0 +1,12 @@
+{
+  "agentRuntimeName": "hosted_agent_dummy",
+  "roleArn": "arn:aws:iam::123456789012:role/service-role/DummyServiceRole",
+  "agentRuntimeArtifact": {
+    "containerConfiguration": {
+      "containerUri": "123456789012.dkr.ecr.us-west-2.amazonaws.com/acrun/sample-mcp:dev"
+    }
+  },
+  "metadataConfiguration": {
+    "requireMMDSV2": true
+  }
+}
