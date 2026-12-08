@@ -56,6 +56,9 @@ func (app *App) Diff(ctx context.Context, opt *DiffOption) error {
 		if err != nil {
 			return fmt.Errorf("newAgentRuntimeFromResponse: %w", err)
 		}
+		if local.MetadataConfiguration == nil {
+			remote.MetadataConfiguration = nil
+		}
 		if local.Tags != nil {
 			// GetAgentRuntime does not return tags, so fetch them only when the
 			// local file manages tags; deploy leaves tags untouched otherwise.

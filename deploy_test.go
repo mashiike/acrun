@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"regexp"
 	"strconv"
 	"testing"
@@ -617,4 +618,112 @@ func TestDeploy_KeepVersionsContinuesAfterDeleteFailure(t *testing.T) {
 	err := app.Deploy(context.Background(), keepVersionsDeployOption(2, false))
 	require.NoError(t, err)
 	require.Equal(t, []string{"10", "9", "2"}, *attempted)
+}
+
+func TestDeploy_UpdateMetadataConfiguration(t *testing.T) {
+	cases := []struct {
+		Name     string
+		File     string
+		Expected *types.RuntimeMetadataConfiguration
+	}{
+		{
+			Name:     "定義に書いた値を UpdateAgentRuntime に送る",
+			File:     "testdata/agent_runtime_with_metadata_configuration.json",
+			Expected: &types.RuntimeMetadataConfiguration{RequireMMDSV2: aws.Bool(true)},
+		},
+		{
+			Name:     "定義に書かなければ UpdateAgentRuntime に送らない",
+			File:     "testdata/agent_runtime.json",
+			Expected: nil,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			m := NewMockBedrockAgentCoreControlClient(ctrl)
+			expectUpdateUntilTags(m)
+			m.EXPECT().
+				UpdateAgentRuntime(gomock.Any(), gomock.Any(), gomock.Any()).
+				DoAndReturn(func(_ context.Context, input *bedrockagentcorecontrol.UpdateAgentRuntimeInput, _ ...func(*bedrockagentcorecontrol.Options)) (*bedrockagentcorecontrol.UpdateAgentRuntimeOutput, error) {
+					require.Equal(t, c.Expected, input.MetadataConfiguration)
+					return &bedrockagentcorecontrol.UpdateAgentRuntimeOutput{
+						AgentRuntimeId:      aws.String("existing-runtime-id"),
+						AgentRuntimeArn:     aws.String(testTagsRuntimeARN),
+						AgentRuntimeVersion: aws.String("2"),
+					}, nil
+				})
+			expectUpdateAfterTags(m)
+
+			app, err := NewWithClient(
+				context.Background(),
+				&GlobalOption{AgentRuntime: c.File},
+				aws.Config{},
+				m,
+				NewMockBedrockAgentCoreClient(ctrl),
+				NewMockECRClient(ctrl),
+				NewMockSTSClient(ctrl),
+			)
+			require.NoError(t, err)
+			var stdout, stderr bytes.Buffer
+			app.SetOutput(&stdout, &stderr)
+
+			endpointName := "test-endpoint"
+			err = app.Deploy(context.Background(), &DeployOption{
+				EndpointName:    &endpointName,
+				WaitDuration:    1 * time.Minute,
+				PollingInterval: 15 * time.Nanosecond,
+			})
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestDeploy_CreateWarnsMetadataConfiguration(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	ctrl := gomock.NewController(t)
+	m := NewMockBedrockAgentCoreControlClient(ctrl)
+	m.EXPECT().
+		ListAgentRuntimes(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(&bedrockagentcorecontrol.ListAgentRuntimesOutput{}, nil)
+	m.EXPECT().
+		CreateAgentRuntime(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(&bedrockagentcorecontrol.CreateAgentRuntimeOutput{
+			AgentRuntimeId:      aws.String("new-runtime-id"),
+			AgentRuntimeVersion: aws.String("1"),
+		}, nil)
+	m.EXPECT().
+		GetAgentRuntime(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(&bedrockagentcorecontrol.GetAgentRuntimeOutput{Status: types.AgentRuntimeStatusReady}, nil)
+	m.EXPECT().
+		GetAgentRuntimeEndpoint(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(nil, &types.ResourceNotFoundException{})
+	m.EXPECT().
+		CreateAgentRuntimeEndpoint(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(&bedrockagentcorecontrol.CreateAgentRuntimeEndpointOutput{}, nil)
+
+	app, err := NewWithClient(
+		context.Background(),
+		&GlobalOption{AgentRuntime: "testdata/agent_runtime_with_metadata_configuration.json"},
+		aws.Config{},
+		m,
+		NewMockBedrockAgentCoreClient(ctrl),
+		NewMockECRClient(ctrl),
+		NewMockSTSClient(ctrl),
+	)
+	require.NoError(t, err)
+	var stdout, stderr bytes.Buffer
+	app.SetOutput(&stdout, &stderr)
+
+	endpointName := "test-endpoint"
+	err = app.Deploy(context.Background(), &DeployOption{
+		EndpointName:    &endpointName,
+		WaitDuration:    1 * time.Minute,
+		PollingInterval: 15 * time.Nanosecond,
+	})
+	require.NoError(t, err)
+	require.Contains(t, logs.String(), "metadataConfiguration is not sent on create")
 }

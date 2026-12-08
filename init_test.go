@@ -53,6 +53,9 @@ func TestInit_JSON(t *testing.T) {
 			AgentRuntimeArn:     aws.String("arn:aws:bedrock-agentcore:us-west-2:123456789012:runtime/test-runtime-id"),
 			AgentRuntimeVersion: aws.String("1"),
 			RoleArn:             aws.String("arn:aws:iam::123456789012:role/test-role"),
+			MetadataConfiguration: &types.RuntimeMetadataConfiguration{
+				RequireMMDSV2: aws.Bool(true),
+			},
 			AgentRuntimeArtifact: &types.AgentRuntimeArtifactMemberContainerConfiguration{
 				Value: types.ContainerConfiguration{
 					ContainerUri: aws.String("123456789012.dkr.ecr.us-west-2.amazonaws.com/test:latest"),
@@ -104,6 +107,7 @@ func TestInit_JSON(t *testing.T) {
 	require.Contains(t, result, "agentRuntimeName")
 	require.Equal(t, "test-runtime", result["agentRuntimeName"])
 	require.Contains(t, result, "roleArn")
+	require.NotContains(t, result, "metadataConfiguration")
 }
 
 func TestInit_Jsonnet(t *testing.T) {

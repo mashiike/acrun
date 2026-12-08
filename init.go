@@ -30,6 +30,7 @@ func (app *App) Init(ctx context.Context, opt *InitOption) error {
 	if err != nil {
 		return fmt.Errorf("newAgentRuntimeFromResponse: %w", err)
 	}
+	def.MetadataConfiguration = nil
 	bs, err := marshalAgentRuntime(def, "  ")
 	if err != nil {
 		return err

@@ -64,13 +64,16 @@ echo '{"inputText":"ping"}' | acrun invoke --endpoint-name staging
 
 - `init`: Fetch runtime by name and write `agent_runtime.jsonnet` or `agent_runtime.json`.
   - Flags: `--agent-runtime-name`, `--qualifier <endpoint|version>`, `--format json|jsonnet`, `--force-overwrite`
+  - `metadataConfiguration` is not written, even though `GetAgentRuntime` returns it.
 - `diff`: Compare local file with remote runtime (version or endpoint).
   - Flags: `--qualifier <endpoint|version>` (default: `current`), `--ignore <jq>`, `--exit-code`
   - When the local file has a `tags` field, the runtime's tags are compared too (requires `bedrock-agentcore:ListTagsForResource`). Without it, tags are not compared.
+  - When the local file has a `metadataConfiguration` field, the runtime's `metadataConfiguration` is compared too. Without it, it is not compared.
 - `deploy`: Create/update runtime and update or create the specified endpoint.
   - Flags: `--endpoint-name <name>` (required; cannot be `DEFAULT`), `--keep-versions <n>`, `--dry-run`
   - `--keep-versions <n>` deletes older runtime versions after the endpoint is updated, keeping the `n` newest. Versions referenced by any endpoint (`LiveVersion` or `TargetVersion`, including `DEFAULT`) are always kept, so a version an endpoint was rolled back to is never deleted. The default `0` keeps every version. Requires the `bedrock-agentcore:DeleteAgentRuntime` permission. Pruning is best-effort: any failure there (missing permissions, throttling, a version that cannot be deleted) is logged as a warning and never fails the deploy. Note that `n` bounds how far `rollback` can go back.
   - `tags`: when the runtime is created, `tags` is passed to `CreateAgentRuntime`. When it already exists and the local file has a `tags` field, acrun makes the runtime's tags match it: tags not in the file are removed, so `tags: {}` removes all of them. Without a `tags` field, the runtime's tags are left untouched. Tags reserved by AWS (`aws:*`) are ignored. Updating tags requires the `bedrock-agentcore:ListTagsForResource`, `bedrock-agentcore:TagResource` and `bedrock-agentcore:UntagResource` permissions. Endpoint tags are not managed.
+  - `metadataConfiguration`: `CreateAgentRuntime` does not accept it, so it is sent only when the runtime already exists (`UpdateAgentRuntime`). When the runtime is created, it is not sent and a warning is logged; AWS creates the runtime with `requireMMDSV2: true`. Without a `metadataConfiguration` field, it is never sent.
 - `invoke`: Call the deployed agent runtime with a payload.
   - Flags: `--payload`, `--content-type`, `--accept`, `--endpoint-name` (default: `current`), plus MCP/trace headers (`--mcp-proto-version`, `--mcp-session-id`, `--runtime-session-id`, `--runtime-user-id`, `--baggage`, `--trace-id`, `--trace-parent`, `--trace-state`)
 - `render`: Print normalized config from local file.
