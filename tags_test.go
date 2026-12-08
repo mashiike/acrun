@@ -46,6 +46,13 @@ func TestDiffTags(t *testing.T) {
 			ExpectRemove: []string{"env", "team"},
 		},
 		{
+			Name:         "aws prefixed keys in desired are sent as they are",
+			Current:      map[string]string{"env": "dev"},
+			Desired:      map[string]string{"env": "dev", "aws:test": "x"},
+			ExpectSet:    map[string]string{"aws:test": "x"},
+			ExpectRemove: nil,
+		},
+		{
 			Name:         "aws reserved tags are never removed",
 			Current:      map[string]string{"aws:cloudformation:stack-name": "s", "env": "dev"},
 			Desired:      map[string]string{},
@@ -382,6 +389,100 @@ func TestDiff_Tags(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
+		})
+	}
+}
+
+func TestDeploy_StopsBeforeUpdateWhenTagsUpdateFails(t *testing.T) {
+	t.Parallel()
+	cause := errors.New("tagging failed")
+	cases := []struct {
+		Name   string
+		Expect func(m *MockBedrockAgentCoreControlClient)
+	}{
+		{
+			Name: "ListTagsForResource fails",
+			Expect: func(m *MockBedrockAgentCoreControlClient) {
+				m.EXPECT().
+					ListTagsForResource(gomock.Any(), gomock.Any(), gomock.Any()).
+					Return(nil, cause)
+			},
+		},
+		{
+			Name: "TagResource fails",
+			Expect: func(m *MockBedrockAgentCoreControlClient) {
+				m.EXPECT().
+					ListTagsForResource(gomock.Any(), gomock.Any(), gomock.Any()).
+					Return(&bedrockagentcorecontrol.ListTagsForResourceOutput{Tags: map[string]string{"env": "prod"}}, nil)
+				m.EXPECT().
+					TagResource(gomock.Any(), gomock.Any(), gomock.Any()).
+					Return(nil, cause)
+			},
+		},
+		{
+			Name: "UntagResource fails after TagResource succeeds",
+			Expect: func(m *MockBedrockAgentCoreControlClient) {
+				m.EXPECT().
+					ListTagsForResource(gomock.Any(), gomock.Any(), gomock.Any()).
+					Return(&bedrockagentcorecontrol.ListTagsForResourceOutput{Tags: map[string]string{"env": "prod", "old": "x"}}, nil)
+				m.EXPECT().
+					TagResource(gomock.Any(), gomock.Any(), gomock.Any()).
+					Return(&bedrockagentcorecontrol.TagResourceOutput{}, nil)
+				m.EXPECT().
+					UntagResource(gomock.Any(), gomock.Any(), gomock.Any()).
+					Return(nil, cause)
+			},
+		},
+		{
+			Name: "UntagResource fails",
+			Expect: func(m *MockBedrockAgentCoreControlClient) {
+				m.EXPECT().
+					ListTagsForResource(gomock.Any(), gomock.Any(), gomock.Any()).
+					Return(&bedrockagentcorecontrol.ListTagsForResourceOutput{Tags: map[string]string{"env": "dev", "team": "platform", "old": "x"}}, nil)
+				m.EXPECT().
+					UntagResource(gomock.Any(), gomock.Any(), gomock.Any()).
+					Return(nil, cause)
+			},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			t.Parallel()
+			ctrl := gomock.NewController(t)
+			m := NewMockBedrockAgentCoreControlClient(ctrl)
+			m.EXPECT().
+				ListAgentRuntimes(gomock.Any(), gomock.Any(), gomock.Any()).
+				Return(&bedrockagentcorecontrol.ListAgentRuntimesOutput{
+					AgentRuntimes: []types.AgentRuntime{
+						{
+							AgentRuntimeId:   aws.String("existing-runtime-id"),
+							AgentRuntimeName: aws.String("hosted_agent_dummy"),
+							AgentRuntimeArn:  aws.String(testTagsRuntimeARN),
+						},
+					},
+				}, nil)
+			c.Expect(m)
+
+			app, err := NewWithClient(
+				context.Background(),
+				&GlobalOption{AgentRuntime: "testdata/agent_runtime_with_tags.json"},
+				aws.Config{},
+				m,
+				NewMockBedrockAgentCoreClient(ctrl),
+				NewMockECRClient(ctrl),
+				NewMockSTSClient(ctrl),
+			)
+			require.NoError(t, err)
+			var stdout, stderr bytes.Buffer
+			app.SetOutput(&stdout, &stderr)
+
+			endpointName := "test-endpoint"
+			err = app.Deploy(context.Background(), &DeployOption{
+				EndpointName:    &endpointName,
+				WaitDuration:    1 * time.Minute,
+				PollingInterval: 15 * time.Nanosecond,
+			})
+			require.ErrorIs(t, err, cause)
 		})
 	}
 }

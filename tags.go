@@ -13,11 +13,13 @@ import (
 )
 
 // awsReservedTagPrefix is the prefix of tag keys reserved by AWS.
-// Such tags cannot be changed or removed by users, so acrun ignores them.
+// Such tags cannot be changed or removed by users, so acrun never removes them
+// from an agent runtime.
 const awsReservedTagPrefix = "aws:"
 
 // listAgentRuntimeTags returns the tags of the agent runtime identified by arn,
-// excluding tags whose keys are reserved by AWS. It never returns a nil map.
+// excluding tags whose keys are reserved by AWS. It does not return a nil map
+// unless it returns an error.
 func (app *App) listAgentRuntimeTags(ctx context.Context, arn string) (map[string]string, error) {
 	out, err := app.ctrlClient.ListTagsForResource(ctx, &bedrockagentcorecontrol.ListTagsForResourceInput{
 		ResourceArn: aws.String(arn),
@@ -62,13 +64,15 @@ func diffTags(current, desired map[string]string) (map[string]string, []string) 
 //
 // When the definition has no tags field, the tags of the agent runtime are left
 // untouched. When it has one, tags not in the definition are removed, so an
-// empty object removes all tags. Tags reserved by AWS (aws:*) are ignored.
+// empty object removes all tags. Tags of the agent runtime whose keys are
+// reserved by AWS (aws:*) are never removed. Tags in the definition are sent
+// as they are, including keys starting with aws:.
 func (app *App) updateAgentRuntimeTags(ctx context.Context, agentRuntime *AgentRuntime, opt *DeployOption) error {
 	if agentRuntime.Tags == nil {
 		slog.DebugContext(ctx, "tags are not defined in the agent runtime file, skip updating tags")
 		return nil
 	}
-	name := aws.ToString(agentRuntime.AgentRuntimeName)
+	name := *agentRuntime.AgentRuntimeName
 	arn, err := app.GetAgentRuntimeARNByName(ctx, name)
 	if err != nil {
 		return fmt.Errorf("get agent runtime ARN by name: %w", err)

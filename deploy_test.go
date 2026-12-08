@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log"
 	"log/slog"
 	"regexp"
 	"strconv"
@@ -680,9 +681,13 @@ func TestDeploy_UpdateMetadataConfiguration(t *testing.T) {
 
 func TestDeploy_CreateWarnsMetadataConfiguration(t *testing.T) {
 	var logs bytes.Buffer
-	prev := slog.Default()
+	prevLogger, prevWriter, prevFlags := slog.Default(), log.Writer(), log.Flags()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(prev) })
+	t.Cleanup(func() {
+		slog.SetDefault(prevLogger)
+		log.SetOutput(prevWriter)
+		log.SetFlags(prevFlags)
+	})
 
 	ctrl := gomock.NewController(t)
 	m := NewMockBedrockAgentCoreControlClient(ctrl)
@@ -726,4 +731,48 @@ func TestDeploy_CreateWarnsMetadataConfiguration(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Contains(t, logs.String(), "metadataConfiguration is not sent on create")
+}
+
+func TestDeploy_KeepsCauseWhenTargetEndpointGetFails(t *testing.T) {
+	t.Parallel()
+	cause := errors.New("throttled")
+	ctrl := gomock.NewController(t)
+	m := NewMockBedrockAgentCoreControlClient(ctrl)
+	m.EXPECT().
+		ListAgentRuntimes(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(&bedrockagentcorecontrol.ListAgentRuntimesOutput{}, nil)
+	m.EXPECT().
+		CreateAgentRuntime(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(&bedrockagentcorecontrol.CreateAgentRuntimeOutput{
+			AgentRuntimeId:      aws.String("new-runtime-id"),
+			AgentRuntimeVersion: aws.String("1"),
+		}, nil)
+	m.EXPECT().
+		GetAgentRuntime(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(&bedrockagentcorecontrol.GetAgentRuntimeOutput{Status: types.AgentRuntimeStatusReady}, nil)
+	m.EXPECT().
+		GetAgentRuntimeEndpoint(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(nil, cause)
+
+	app, err := NewWithClient(
+		context.Background(),
+		&GlobalOption{AgentRuntime: "testdata/agent_runtime.json"},
+		aws.Config{},
+		m,
+		NewMockBedrockAgentCoreClient(ctrl),
+		NewMockECRClient(ctrl),
+		NewMockSTSClient(ctrl),
+	)
+	require.NoError(t, err)
+	var stdout, stderr bytes.Buffer
+	app.SetOutput(&stdout, &stderr)
+
+	endpointName := "test-endpoint"
+	err = app.Deploy(context.Background(), &DeployOption{
+		EndpointName:    &endpointName,
+		WaitDuration:    1 * time.Minute,
+		PollingInterval: 15 * time.Nanosecond,
+	})
+	require.ErrorIs(t, err, cause)
+	require.NotErrorIs(t, err, ErrAgentRuntimeNotFound)
 }
