@@ -20,6 +20,9 @@ func (w *Waiter) Wait(ctx context.Context) error {
 	if w.LogMessage == "" {
 		return errors.New("waiter: LogMessage is required")
 	}
+	if w.MaxDuration < 0 || w.CheckInterval < 0 || w.LogInterval < 0 {
+		return errors.New("waiter: durations must not be negative")
+	}
 	if w.MaxDuration == 0 {
 		w.MaxDuration = 30 * time.Minute
 	}

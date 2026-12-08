@@ -5,17 +5,31 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockagentcorecontrol"
 )
 
+// RollbackOption holds the flags of the rollback command. WaitDuration bounds
+// each wait for the endpoint separately, not the whole command.
 type RollbackOption struct {
 	DryRun       bool    `name:"dry-run" help:"dry run" default:"false"`
 	EndpointName *string `name:"endpoint-name" help:"the endpoint name to rollback. if not specified, use the default endpoint."`
 	Version      *string `name:"version" help:"the version to rollback to. if not specified, rollback to current version - 1"`
+
+	WaitDuration    time.Duration `name:"wait-duration" help:"maximum duration of each wait for the agent runtime endpoint" default:"30m"`
+	PollingInterval time.Duration `name:"polling-interval" help:"polling interval to check the agent runtime endpoint status" default:"5s"`
 }
 
+// Rollback points the endpoint named by opt.EndpointName at opt.Version, or at
+// the version before the one it serves when opt.Version is nil. Rolling back
+// the DEFAULT endpoint is rejected.
+//
+// When the endpoint is being created or updated, Rollback waits until that
+// finishes before it decides the current version, except in dry-run. After the
+// update, it waits until the endpoint is READY and serves the target version,
+// and returns an error when the endpoint ends in UPDATE_FAILED.
 func (app *App) Rollback(ctx context.Context, opt *RollbackOption) error {
 	e := fillEndpointName(opt.EndpointName)
 	if e == DefaultEndpointName {
@@ -45,6 +59,15 @@ func (app *App) Rollback(ctx context.Context, opt *RollbackOption) error {
 	})
 	if err != nil {
 		return fmt.Errorf("GetAgentRuntimeEndpoint: %w", err)
+	}
+	if !opt.DryRun && isAgentRuntimeEndpointCreatingOrUpdating(currentEndpoint.Status) {
+		settled, err := app.waitAgentRuntimeEndpointSettled(ctx, id, *opt.EndpointName, opt.WaitDuration, opt.PollingInterval)
+		if err != nil {
+			return fmt.Errorf("waitAgentRuntimeEndpointSettled: %w", err)
+		}
+		if settled != nil {
+			currentEndpoint = settled
+		}
 	}
 
 	currentVersionStr := aws.ToString(coalesce(currentEndpoint.TargetVersion, currentEndpoint.LiveVersion))
@@ -107,6 +130,9 @@ func (app *App) Rollback(ctx context.Context, opt *RollbackOption) error {
 		return fmt.Errorf("UpdateAgentRuntimeEndpoint: %w", err)
 	}
 
+	if err := app.waitAgentRuntimeEndpointServing(ctx, id, *opt.EndpointName, targetVersion, opt.WaitDuration, opt.PollingInterval); err != nil {
+		return fmt.Errorf("waitAgentRuntimeEndpointServing: %w", err)
+	}
 	slog.InfoContext(ctx, "rolled back endpoint", "endpoint", *opt.EndpointName, "version", targetVersion)
 	return nil
 }

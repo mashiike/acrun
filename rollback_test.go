@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/bedrockagentcorecontrol"
@@ -75,6 +76,8 @@ func TestRollback(t *testing.T) {
 		}).
 		Return(&bedrockagentcorecontrol.UpdateAgentRuntimeEndpointOutput{}, nil)
 
+	expectAgentRuntimeEndpointReady(mockCtrlClient, targetVersion)
+
 	app, err := NewWithClient(
 		context.Background(),
 		&GlobalOption{AgentRuntime: "testdata/agent_runtime.json"},
@@ -89,9 +92,10 @@ func TestRollback(t *testing.T) {
 	app.SetOutput(&stdout, &stderr)
 
 	opt := &RollbackOption{
-		DryRun:       false,
-		EndpointName: &endpointName,
-		Version:      &targetVersion,
+		PollingInterval: 15 * time.Nanosecond,
+		DryRun:          false,
+		EndpointName:    &endpointName,
+		Version:         &targetVersion,
 	}
 
 	err = app.Rollback(context.Background(), opt)
@@ -391,6 +395,7 @@ func TestRollback_CurrentVersionOfEndpoint(t *testing.T) {
 						require.Equal(t, aws.ToString(c.ExpectUpdate), aws.ToString(input.AgentRuntimeVersion))
 						return &bedrockagentcorecontrol.UpdateAgentRuntimeEndpointOutput{}, nil
 					})
+				expectAgentRuntimeEndpointReady(m, aws.ToString(c.ExpectUpdate))
 			}
 
 			app, err := NewWithClient(
@@ -407,8 +412,9 @@ func TestRollback_CurrentVersionOfEndpoint(t *testing.T) {
 			app.SetOutput(&stdout, &stderr)
 
 			err = app.Rollback(context.Background(), &RollbackOption{
-				EndpointName: &endpointName,
-				Version:      c.Version,
+				PollingInterval: 15 * time.Nanosecond,
+				EndpointName:    &endpointName,
+				Version:         c.Version,
 			})
 			require.NoError(t, err)
 		})

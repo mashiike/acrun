@@ -77,6 +77,8 @@ func TestDeploy_Create(t *testing.T) {
 			AgentRuntimeEndpointArn: aws.String("arn:aws:bedrock-agentcore:us-west-2:123456789012:endpoint/test"),
 		}, nil)
 
+	expectAgentRuntimeEndpointReady(mockCtrlClient, "1")
+
 	app, err := NewWithClient(
 		context.Background(),
 		&GlobalOption{AgentRuntime: "testdata/agent_runtime.json"},
@@ -186,6 +188,8 @@ func TestDeploy_Update(t *testing.T) {
 		Return(&bedrockagentcorecontrol.UpdateAgentRuntimeEndpointOutput{
 			AgentRuntimeEndpointArn: aws.String("arn:aws:bedrock-agentcore:us-west-2:123456789012:endpoint/test"),
 		}, nil)
+
+	expectAgentRuntimeEndpointReady(mockCtrlClient, "2")
 
 	app, err := NewWithClient(
 		context.Background(),
@@ -310,9 +314,13 @@ func expectDeployUpdateForKeepVersions(mockCtrlClient *MockBedrockAgentCoreContr
 		"production":        {live: "7", target: "7"},
 		DefaultEndpointName: {live: "1", target: "1"},
 	}
+	deployed := &deployedEndpoint{name: "test-endpoint", version: "12"}
 	mockCtrlClient.EXPECT().
 		GetAgentRuntimeEndpoint(gomock.Any(), gomock.Any(), gomock.Any()).
 		DoAndReturn(func(_ context.Context, in *bedrockagentcorecontrol.GetAgentRuntimeEndpointInput, _ ...func(*bedrockagentcorecontrol.Options)) (*bedrockagentcorecontrol.GetAgentRuntimeEndpointOutput, error) {
+			if out := deployed.respond(aws.ToString(in.EndpointName)); out != nil {
+				return out, nil
+			}
 			e, ok := endpoints[aws.ToString(in.EndpointName)]
 			if !ok {
 				return nil, &types.ResourceNotFoundException{}
@@ -343,9 +351,12 @@ func expectDeployUpdateForKeepVersions(mockCtrlClient *MockBedrockAgentCoreContr
 
 	mockCtrlClient.EXPECT().
 		UpdateAgentRuntimeEndpoint(gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(&bedrockagentcorecontrol.UpdateAgentRuntimeEndpointOutput{
-			AgentRuntimeEndpointArn: aws.String("arn:aws:bedrock-agentcore:us-west-2:123456789012:endpoint/test"),
-		}, nil).AnyTimes()
+		DoAndReturn(func(context.Context, *bedrockagentcorecontrol.UpdateAgentRuntimeEndpointInput, ...func(*bedrockagentcorecontrol.Options)) (*bedrockagentcorecontrol.UpdateAgentRuntimeEndpointOutput, error) {
+			deployed.update()
+			return &bedrockagentcorecontrol.UpdateAgentRuntimeEndpointOutput{
+				AgentRuntimeEndpointArn: aws.String("arn:aws:bedrock-agentcore:us-west-2:123456789012:endpoint/test"),
+			}, nil
+		}).AnyTimes()
 
 	mockCtrlClient.EXPECT().
 		ListAgentRuntimeEndpoints(gomock.Any(), gomock.Any(), gomock.Any()).
@@ -559,9 +570,13 @@ func TestDeploy_KeepVersionsSkippedWhenEndpointLookupFails(t *testing.T) {
 				},
 			},
 		}, nil).AnyTimes()
+	deployed := &deployedEndpoint{name: "test-endpoint", version: "12"}
 	mockCtrlClient.EXPECT().
 		GetAgentRuntimeEndpoint(gomock.Any(), gomock.Any(), gomock.Any()).
 		DoAndReturn(func(_ context.Context, in *bedrockagentcorecontrol.GetAgentRuntimeEndpointInput, _ ...func(*bedrockagentcorecontrol.Options)) (*bedrockagentcorecontrol.GetAgentRuntimeEndpointOutput, error) {
+			if out := deployed.respond(aws.ToString(in.EndpointName)); out != nil {
+				return out, nil
+			}
 			if aws.ToString(in.EndpointName) == "production" {
 				return nil, &types.AccessDeniedException{}
 			}
@@ -585,7 +600,10 @@ func TestDeploy_KeepVersionsSkippedWhenEndpointLookupFails(t *testing.T) {
 		}, nil).AnyTimes()
 	mockCtrlClient.EXPECT().
 		UpdateAgentRuntimeEndpoint(gomock.Any(), gomock.Any(), gomock.Any()).
-		Return(&bedrockagentcorecontrol.UpdateAgentRuntimeEndpointOutput{}, nil).AnyTimes()
+		DoAndReturn(func(context.Context, *bedrockagentcorecontrol.UpdateAgentRuntimeEndpointInput, ...func(*bedrockagentcorecontrol.Options)) (*bedrockagentcorecontrol.UpdateAgentRuntimeEndpointOutput, error) {
+			deployed.update()
+			return &bedrockagentcorecontrol.UpdateAgentRuntimeEndpointOutput{}, nil
+		}).AnyTimes()
 	mockCtrlClient.EXPECT().
 		ListAgentRuntimeEndpoints(gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(&bedrockagentcorecontrol.ListAgentRuntimeEndpointsOutput{
@@ -710,6 +728,8 @@ func TestDeploy_CreateWarnsMetadataConfiguration(t *testing.T) {
 		CreateAgentRuntimeEndpoint(gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(&bedrockagentcorecontrol.CreateAgentRuntimeEndpointOutput{}, nil)
 
+	expectAgentRuntimeEndpointReady(m, "1")
+
 	app, err := NewWithClient(
 		context.Background(),
 		&GlobalOption{AgentRuntime: "testdata/agent_runtime_with_metadata_configuration.json"},
@@ -775,4 +795,43 @@ func TestDeploy_KeepsCauseWhenTargetEndpointGetFails(t *testing.T) {
 	})
 	require.ErrorIs(t, err, cause)
 	require.NotErrorIs(t, err, ErrAgentRuntimeNotFound)
+}
+
+// expectAgentRuntimeEndpointReady expects the read of the endpoint that deploy
+// and rollback make after they create or update it, and answers that the
+// endpoint is READY with version as its live version.
+func expectAgentRuntimeEndpointReady(m *MockBedrockAgentCoreControlClient, version string) {
+	m.EXPECT().
+		GetAgentRuntimeEndpoint(gomock.Any(), gomock.Any(), gomock.Any()).
+		Return(&bedrockagentcorecontrol.GetAgentRuntimeEndpointOutput{
+			Status:      types.AgentRuntimeEndpointStatusReady,
+			LiveVersion: aws.String(version),
+		}, nil)
+}
+
+// deployedEndpoint plays the endpoint that deploy updates in the keep-versions
+// tests. After UpdateAgentRuntimeEndpoint, its first read is left to the
+// caller's fixture, which the prune of old versions sees; later reads answer
+// READY with the deployed version, which the wait for the endpoint sees.
+type deployedEndpoint struct {
+	name         string
+	version      string
+	updated      bool
+	respondCalls int
+}
+
+func (d *deployedEndpoint) update() { d.updated = true }
+
+func (d *deployedEndpoint) respond(name string) *bedrockagentcorecontrol.GetAgentRuntimeEndpointOutput {
+	if name != d.name || !d.updated {
+		return nil
+	}
+	d.respondCalls++
+	if d.respondCalls == 1 {
+		return nil
+	}
+	return &bedrockagentcorecontrol.GetAgentRuntimeEndpointOutput{
+		Status:      types.AgentRuntimeEndpointStatusReady,
+		LiveVersion: aws.String(d.version),
+	}
 }

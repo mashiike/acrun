@@ -14,13 +14,19 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/bedrockagentcorecontrol/types"
 )
 
+// DeleteOption holds the flags of the delete command. WaitDuration bounds each
+// wait for an endpoint separately, not the whole command.
 type DeleteOption struct {
 	DryRun          bool          `name:"dry-run" help:"dry run" default:"false"`
 	Force           bool          `name:"force" help:"force delete without confirmation" default:"false"`
-	WaitDuration    time.Duration `name:"wait-duration" help:"maximum duration to wait until the agent runtime is ready" default:"30m"`
-	PollingInterval time.Duration `name:"polling-interval" help:"polling interval to check the agent runtime status" default:"5s"`
+	WaitDuration    time.Duration `name:"wait-duration" help:"maximum duration of each wait for an agent runtime endpoint" default:"30m"`
+	PollingInterval time.Duration `name:"polling-interval" help:"polling interval to check the agent runtime endpoint status" default:"5s"`
 }
 
+// Delete deletes the endpoints of the agent runtime described by the
+// configuration file, except DEFAULT, and then the runtime itself. An endpoint
+// that is being created or updated is deleted after that finishes. A failure
+// on one endpoint is logged and does not stop the others.
 func (app *App) Delete(ctx context.Context, opt *DeleteOption) error {
 	if opt.DryRun {
 		slog.WarnContext(ctx, "starting delete in DRY RUN mode. No changes will be made.")
@@ -60,6 +66,7 @@ func (app *App) Delete(ctx context.Context, opt *DeleteOption) error {
 	for p.HasMorePages() {
 		out, err := p.NextPage(ctx)
 		if err != nil {
+			wg.Wait()
 			return fmt.Errorf("ListAgentRuntimeEndpoints: %w", err)
 		}
 		for _, endpoint := range out.RuntimeEndpoints {
@@ -79,6 +86,12 @@ func (app *App) Delete(ctx context.Context, opt *DeleteOption) error {
 				if opt.DryRun {
 					slog.InfoContext(ctx, "dry run: delete agent runtime endpoint skipped", "name", aws.ToString(endpoint.Name), "id", aws.ToString(endpoint.Id))
 					return
+				}
+				if isAgentRuntimeEndpointCreatingOrUpdating(endpoint.Status) {
+					if _, err := app.waitAgentRuntimeEndpointSettled(ctx, id, aws.ToString(endpoint.Name), opt.WaitDuration, opt.PollingInterval); err != nil {
+						slog.ErrorContext(ctx, "failed to wait for agent runtime endpoint before deletion", "name", aws.ToString(endpoint.Name), "id", aws.ToString(endpoint.Id), "error", err)
+						return
+					}
 				}
 				_, err := app.ctrlClient.DeleteAgentRuntimeEndpoint(ctx, input)
 				if err != nil {

@@ -71,6 +71,7 @@ echo '{"inputText":"ping"}' | acrun invoke --endpoint-name staging
   - When the local file has a `metadataConfiguration` field, the runtime's `metadataConfiguration` is compared too. Without it, it is not compared.
   - `GetAgentRuntime` also returns some fields with default values even when the local file does not set them, such as `lifecycleConfiguration`, `platformVersion` and `cpuConfigurations`, so `diff` shows them as differences. Write the same values in the local file (`init` writes them) or exclude them with `--ignore`.
 - `deploy`: Create/update runtime and update or create the specified endpoint.
+  - After updating or creating the endpoint, `deploy` waits until the endpoint is `READY` and serves the new version, so the agent can be invoked right after `deploy` returns. If the endpoint is being created or updated when `deploy` starts, it waits for that to finish before updating the endpoint. When the endpoint ends in `CREATE_FAILED` or `UPDATE_FAILED`, `deploy` fails with the reason. `--wait-duration` (default `30m`) bounds each of these waits and the wait for the runtime separately, not the whole command; `--polling-interval` (default `5s`) applies to all of them. Without the `bedrock-agentcore:GetAgentRuntimeEndpoint` permission, `deploy` logs a warning and does not wait for the endpoint.
   - Flags: `--endpoint-name <name>` (required; cannot be `DEFAULT`), `--keep-versions <n>`, `--dry-run`
   - `--keep-versions <n>` deletes older runtime versions after the endpoint is updated, keeping the `n` newest. Versions referenced by any endpoint (`LiveVersion` or `TargetVersion`, including `DEFAULT`) are always kept, so a version an endpoint was rolled back to is never deleted. The default `0` keeps every version. Requires the `bedrock-agentcore:DeleteAgentRuntime` permission. Pruning is best-effort: any failure there (missing permissions, throttling, a version that cannot be deleted) is logged as a warning and never fails the deploy. Note that `n` bounds how far `rollback` can go back.
   - `tags`: when the runtime is created, `tags` is passed to `CreateAgentRuntime`. When it already exists and the local file has a `tags` field, acrun makes the runtime's tags match it: tags not in the file are removed, so `tags: {}` removes all of them. Without a `tags` field, the runtime's tags are left untouched. Tags reserved by AWS (`aws:*`) on the runtime are never removed. Tag keys starting with `aws:` in the local file are sent as they are, and `TagResource` rejects them. Updating tags requires the `bedrock-agentcore:ListTagsForResource`, `bedrock-agentcore:TagResource` and `bedrock-agentcore:UntagResource` permissions. Endpoint tags are not managed.
@@ -80,9 +81,11 @@ echo '{"inputText":"ping"}' | acrun invoke --endpoint-name staging
 - `render`: Print normalized config from local file.
   - Flags: `--format json|jsonnet`
 - `delete`: Delete the runtime (safe by default).
-  - Flags: `--force`, `--dry-run`
+  - Flags: `--force`, `--dry-run`, `--wait-duration`, `--polling-interval`
+  - An endpoint that is being created or updated is deleted after that finishes.
 - `rollback`: Point an endpoint to an older version.
-  - Flags: `--endpoint-name <name>` (cannot be `DEFAULT`), `--version <n>` (default: current-1), `--dry-run`
+  - Flags: `--endpoint-name <name>` (cannot be `DEFAULT`), `--version <n>` (default: current-1), `--dry-run`, `--wait-duration` (default `30m`), `--polling-interval` (default `5s`)
+  - Like `deploy`, it waits for an endpoint that is being updated before deciding the current version, and waits until the endpoint is `READY` and serves the version it rolled back to. `--dry-run` does not wait.
 
 Global flags:
 
