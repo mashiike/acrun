@@ -1,5 +1,16 @@
 # Changelog
 
+## [v0.10.0](https://github.com/mashiike/acrun/compare/v0.9.4...v0.10.0) - 2026-12-09
+
+- Bump aws-sdk-go-v2 modules to latest (cpuConfigurations, workloadIdentityTemplateArn) by @mashiike in https://github.com/mashiike/acrun/pull/175
+- Apply tags changes on deploy and show them in diff by @mashiike in https://github.com/mashiike/acrun/pull/176
+- feat: support metadataConfiguration in the agent runtime definition by @mashiike in https://github.com/mashiike/acrun/pull/180
+- chore(deps): bump github.com/fujiwara/tfstate-lookup from 1.12.2 to 1.12.3 by @dependabot[bot] in https://github.com/mashiike/acrun/pull/179
+- chore(deps): bump reviewdog/action-actionlint from 1.84.1 to 1.85.0 by @dependabot[bot] in https://github.com/mashiike/acrun/pull/178
+- fix: address review findings before v0.10.0 by @mashiike in https://github.com/mashiike/acrun/pull/181
+- fix(rollback): read LiveVersion when the endpoint is not updating by @mashiike in https://github.com/mashiike/acrun/pull/182
+- feat: wait for the agent runtime endpoint in deploy, rollback and delete by @mashiike in https://github.com/mashiike/acrun/pull/183
+
 ## [v0.9.4](https://github.com/mashiike/acrun/compare/v0.9.3...v0.9.4) - 2026-12-01
 
 - chore(deps): bump the aws-sdk-go-v2 group across 1 directory with 5 updates by @dependabot[bot] in https://github.com/mashiike/acrun/pull/170
