@@ -25,8 +25,8 @@ type DeployOption struct {
 	DryRun          bool          `name:"dry-run" help:"dry run" default:"false"`
 	EndpointName    *string       `name:"endpoint-name" help:"the endpoint name to deploy. if not specified, use the default endpoint."`
 	KeepVersions    int           `name:"keep-versions" help:"keep the specified number of latest versions and delete older ones. versions referenced by any endpoint are always kept. 0 keeps all versions" default:"0"`
-	WaitDuration    time.Duration `name:"wait-duration" help:"maximum duration to wait until the agent runtime is ready" default:"30m"`
-	PollingInterval time.Duration `name:"polling-interval" help:"polling interval to check the agent runtime status" default:"5s"`
+	WaitDuration    time.Duration `name:"wait-duration" help:"maximum duration of each wait for the agent runtime and its endpoint" default:"30m"`
+	PollingInterval time.Duration `name:"polling-interval" help:"polling interval to check the agent runtime and endpoint status" default:"5s"`
 }
 
 // Deploy creates or updates the agent runtime described by the configuration
@@ -40,6 +40,11 @@ type DeployOption struct {
 // afterwards as described on DeployOption; the prune is skipped when the
 // runtime was just created. Pruning is best-effort: failures there are logged
 // as warnings and never fail the deploy.
+//
+// Before updating the endpoint, Deploy waits while it is being created or
+// updated. After the prune, it waits until the endpoint is READY and serves the
+// new version, and returns an error when the endpoint ends in CREATE_FAILED or
+// UPDATE_FAILED. WaitDuration bounds each of these waits separately.
 func (app *App) Deploy(ctx context.Context, opt *DeployOption) error {
 	e := fillEndpointName(opt.EndpointName)
 	if e == DefaultEndpointName {
@@ -107,6 +112,12 @@ func (app *App) Deploy(ctx context.Context, opt *DeployOption) error {
 	}
 	if opt.KeepVersions > 0 && !created {
 		app.deleteOldVersions(ctx, id, opt)
+	}
+	if opt.DryRun {
+		return nil
+	}
+	if err := app.waitAgentRuntimeEndpointServing(ctx, id, *opt.EndpointName, version, opt.WaitDuration, opt.PollingInterval); err != nil {
+		return fmt.Errorf("waitAgentRuntimeEndpointServing: %w", err)
 	}
 	return nil
 }
@@ -337,6 +348,11 @@ func (app *App) createOrUpdateAgentRuntimeEndpoint(ctx context.Context, id strin
 		if opt.DryRun {
 			slog.DebugContext(ctx, "dry run: update agent runtime endpoint skipped")
 			return nil
+		}
+		if isAgentRuntimeEndpointCreatingOrUpdating(current.Status) {
+			if _, err := app.waitAgentRuntimeEndpointSettled(ctx, id, endpointName, opt.WaitDuration, opt.PollingInterval); err != nil {
+				return fmt.Errorf("waitAgentRuntimeEndpointSettled: %w", err)
+			}
 		}
 		resp, err := app.ctrlClient.UpdateAgentRuntimeEndpoint(ctx, &bedrockagentcorecontrol.UpdateAgentRuntimeEndpointInput{
 			AgentRuntimeId:      aws.String(id),

@@ -115,6 +115,7 @@ func expectUpdateAfterTags(m *MockBedrockAgentCoreControlClient) {
 	m.EXPECT().
 		UpdateAgentRuntimeEndpoint(gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(&bedrockagentcorecontrol.UpdateAgentRuntimeEndpointOutput{}, nil)
+	expectAgentRuntimeEndpointReady(m, "2")
 }
 
 func TestDeploy_UpdateTags(t *testing.T) {
@@ -260,6 +261,8 @@ func TestDeploy_CreateWithTags(t *testing.T) {
 	m.EXPECT().
 		CreateAgentRuntimeEndpoint(gomock.Any(), gomock.Any(), gomock.Any()).
 		Return(&bedrockagentcorecontrol.CreateAgentRuntimeEndpointOutput{}, nil)
+
+	expectAgentRuntimeEndpointReady(m, "1")
 
 	app, err := NewWithClient(
 		context.Background(),
