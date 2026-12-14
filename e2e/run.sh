@@ -47,7 +47,9 @@ expect_eq "live version after create" "$(live_version)" "1"
 end
 
 step "diff without changes"
-"$ACRUN" diff --exit-code || fail "diff reported changes right after deploy"
+aws bedrock-agentcore-control list-agent-runtimes
+aws bedrock-agentcore-control get-agent-runtime-endpoint --agent-runtime-id "$(runtime_id)" --endpoint-name DEFAULT
+"$ACRUN" diff --log-level debug --exit-code || fail "diff reported changes right after deploy"
 end
 
 step "diff with changes"
