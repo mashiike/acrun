@@ -1,0 +1,75 @@
+name: E2E
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    name: E2E with AWS Emulator
+    runs-on: ubuntu-latest
+    env:
+      EMULATOR_TELEMETRY: "off"
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build acrun
+        run: go build -o "$RUNNER_TEMP/acrun" ./cmd/acrun
+
+      - name: Install AWS Emulator
+        run: |
+          cd "$RUNNER_TEMP"
+          base=https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/latest
+          curl -fsSLO "$base/aws-emulator_amd64.deb"
+          curl -fsSLO "$base/aws-emulator_amd64.deb.sig"
+          curl -fsSLo aws-publishing.asc https://downloads.aws.com/keys/gpg/current.asc
+          gpg --import aws-publishing.asc
+          grep -q "98BC F336 A3BE 53B7 34E9  67C5 2E5B F49B D940 F624" <<< "$(gpg --fingerprint ssm-publishing@amazon.com)"
+          gpg --verify aws-emulator_amd64.deb.sig aws-emulator_amd64.deb
+          sudo apt-get install -y ./aws-emulator_amd64.deb
+          aws-emulator -v
+
+      - name: Start AWS Emulator
+        run: |
+          nohup aws-emulator > "$RUNNER_TEMP/aws-emulator.log" 2>&1 &
+          dir="$HOME/.aws/emulator/9297"
+          for _ in $(seq 1 60); do
+            if [ -f "$dir/ca.pem" ] && curl -fsS --cacert "$dir/ca.pem" https://127.0.0.1:9297/__admin/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS --cacert "$dir/ca.pem" https://127.0.0.1:9297/__admin/health
+          {
+            echo "AWS_ENDPOINT_URL=https://127.0.0.1:9297"
+            echo "AWS_CA_BUNDLE=$dir/ca.pem"
+            echo "AWS_CONFIG_FILE=$dir/config"
+            echo "AWS_SHARED_CREDENTIALS_FILE=$dir/emulator_credentials"
+            echo "AWS_REGION=us-east-1"
+            echo "AWS_DEFAULT_REGION=us-east-1"
+            echo "AWS_EC2_METADATA_DISABLED=true"
+            echo "AWS_DISABLE_HOST_PREFIX_INJECTION=true"
+          } >> "$GITHUB_ENV"
+
+      - name: Run E2E test
+        run: ./e2e/run.sh
+        env:
+          ACRUN: ${{ runner.temp }}/acrun
+
+      - name: Show emulator log
+        if: failure()
+        run: cat "$RUNNER_TEMP/aws-emulator.log"
