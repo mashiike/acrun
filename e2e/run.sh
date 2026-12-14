@@ -7,7 +7,7 @@
 set -euo pipefail
 
 ACRUN=${ACRUN:-acrun}
-ENDPOINT=live
+ENDPOINT=current # the endpoint deploy, diff and rollback use by default
 FLAGS=(--polling-interval 1s --wait-duration 2m)
 cd "$(dirname "$0")"
 
@@ -47,9 +47,7 @@ expect_eq "live version after create" "$(live_version)" "1"
 end
 
 step "diff without changes"
-aws bedrock-agentcore-control list-agent-runtimes
-aws bedrock-agentcore-control get-agent-runtime-endpoint --agent-runtime-id "$(runtime_id)" --endpoint-name DEFAULT
-"$ACRUN" diff --log-level debug --exit-code || fail "diff reported changes right after deploy"
+"$ACRUN" diff --exit-code || fail "diff reported changes right after deploy"
 end
 
 step "diff with changes"
