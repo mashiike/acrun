@@ -35,7 +35,7 @@ jobs:
           curl -fsSLO "$base/aws-emulator_amd64.deb.sig"
           curl -fsSLo aws-publishing.asc https://downloads.aws.com/keys/gpg/current.asc
           gpg --import aws-publishing.asc
-          gpg --fingerprint ssm-publishing@amazon.com | grep -q "98BC F336 A3BE 53B7 34E9  67C5 2E5B F49B D940 F624"
+          grep -q "98BC F336 A3BE 53B7 34E9  67C5 2E5B F49B D940 F624" <<< "$(gpg --fingerprint ssm-publishing@amazon.com)"
           gpg --verify aws-emulator_amd64.deb.sig aws-emulator_amd64.deb
           sudo apt-get install -y ./aws-emulator_amd64.deb
           aws-emulator -v

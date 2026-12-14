@@ -1,5 +1,7 @@
 // Agent runtime definition used by the end-to-end test against AWS Emulator.
-// It also exercises the native functions that call STS and ECR.
+// It also exercises the callerIdentity native function, which calls STS.
+// ecrImageUri is not used: AWS Emulator's ECR returns a localhost repository
+// URI, which AgentCore rejects.
 local identity = std.native('callerIdentity')();
 local message = std.native('env')('E2E_MESSAGE', 'hello');
 
@@ -8,7 +10,7 @@ local message = std.native('env')('E2E_MESSAGE', 'hello');
   roleArn: 'arn:aws:iam::' + identity.account + ':role/acrun-e2e-runtime',
   agentRuntimeArtifact: {
     containerConfiguration: {
-      containerUri: std.native('ecrImageUri')('acrun-e2e/agent', 'latest'),
+      containerUri: identity.account + '.dkr.ecr.us-east-1.amazonaws.com/acrun-e2e/agent:latest',
     },
   },
   networkConfiguration: {

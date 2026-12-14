@@ -31,11 +31,10 @@ expect_eq() {
   echo "ok: $1 = $3"
 }
 
-step "prepare IAM role and ECR repository"
+step "prepare IAM role"
 aws iam create-role --role-name acrun-e2e-runtime \
   --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"bedrock-agentcore.amazonaws.com"},"Action":"sts:AssumeRole"}]}' \
   >/dev/null
-aws ecr create-repository --repository-name acrun-e2e/agent >/dev/null
 end
 
 step "render"
