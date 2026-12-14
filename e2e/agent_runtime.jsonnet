@@ -13,6 +13,12 @@ local message = std.native('env')('E2E_MESSAGE', 'hello');
       containerUri: identity.account + '.dkr.ecr.us-east-1.amazonaws.com/acrun-e2e/agent:latest',
     },
   },
+  // The service applies these defaults when the field is left out, and diff
+  // would then report them.
+  lifecycleConfiguration: {
+    idleRuntimeSessionTimeout: 900,
+    maxLifetime: 28800,
+  },
   networkConfiguration: {
     networkMode: 'PUBLIC',
   },
